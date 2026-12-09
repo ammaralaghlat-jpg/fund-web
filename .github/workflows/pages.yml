@@ -1,0 +1,47 @@
+name: Deploy web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip web.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f web.zip ]; then echo "::error::upload web.zip first"; exit 1; fi
+          rm -rf site && mkdir -p site
+          unzip -q -o web.zip -d site
+          if [ ! -f site/index.html ]; then
+            FOUND=$(find site -maxdepth 3 -name index.html | head -n1 || true)
+            if [ -z "$FOUND" ]; then echo "::error::no index.html"; exit 1; fi
+            mv "$(dirname "$FOUND")" /tmp/site-inner && rm -rf site && mv /tmp/site-inner site
+          fi
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
